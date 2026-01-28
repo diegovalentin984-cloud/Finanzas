@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Gastos Mensuales</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .card { border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        input, select { border: 1px solid #e2e8f0; padding: 0.5rem; border-radius: 0.375rem; }
+    </style>
+</head>
+<body class="bg-gray-50 p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Encabezado -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800 italic">Mi Presupuesto Mensual</h1>
+                <p class="text-gray-500">Gestión local (Sin configuración necesaria)</p>
+            </div>
+            <button id="downloadBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg flex items-center transition">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Descargar Excel (.xlsx)
+            </button>
+        </div>
+
+        <!-- Formulario para agregar nuevos registros -->
+        <div class="bg-white p-6 card mb-8">
+            <h2 class="text-lg font-semibold mb-4 text-gray-700">Agregar Nuevo Registro</h2>
+            <form id="financeForm" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Tipo</label>
+                    <select id="newType" class="w-full bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="Ingreso">Ingreso (+)</option>
+                        <option value="Gasto">Gasto (-)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Descripción</label>
+                    <input type="text" id="newDesc" placeholder="Ej: Pago de Luz" class="w-full bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1 uppercase">Monto (Gs.)</label>
+                    <input type="number" id="newAmount" placeholder="0" class="w-full bg-gray-50 focus:ring-2 focus:ring-blue-500 outline-none" required>
+                </div>
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded-lg transition shadow-md">
+                    + Agregar
+                </button>
+            </form>
+        </div>
+
+        <!-- Resumen de Totales -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white p-6 card border-l-4 border-blue-500">
+                <p class="text-sm text-gray-500 uppercase font-bold">Ingreso Total</p>
+                <p class="text-2xl font-bold text-blue-600" id="totalIngresos">Gs. 0</p>
+            </div>
+            <div class="bg-white p-6 card border-l-4 border-red-500">
+                <p class="text-sm text-gray-500 uppercase font-bold">Gastos Totales</p>
+                <p class="text-2xl font-bold text-red-600" id="totalGastos">Gs. 0</p>
+            </div>
+            <div class="bg-white p-6 card border-l-4 border-green-500">
+                <p class="text-sm text-gray-500 uppercase font-bold">Saldo Neto</p>
+                <p class="text-2xl font-bold text-green-600" id="saldoNeto">Gs. 0</p>
+            </div>
+        </div>
+
+        <!-- Tabla de Datos -->
+        <div class="bg-white card overflow-hidden">
+            <table class="w-full text-left border-collapse" id="financeTable">
+                <thead class="bg-gray-800 text-white">
+                    <tr>
+                        <th class="p-4 uppercase text-xs tracking-wider">Tipo</th>
+                        <th class="p-4 uppercase text-xs tracking-wider">Descripción</th>
+                        <th class="p-4 uppercase text-xs tracking-wider text-right">Monto (Gs.)</th>
+                        <th class="p-4 uppercase text-xs tracking-wider text-center">Acción</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200" id="tableBody">
+                    <!-- Dinámico -->
+                </tbody>
+            </table>
+        </div>
+        
+        <p class="mt-6 text-center text-gray-400 text-xs italic">Uso local - Recuerda descargar tu Excel para no perder los datos.</p>
+    </div>
+
+    <script>
+        // Datos iniciales
+        let data = [
+            { type: 'Ingreso', desc: 'Sueldo Base', monto: 4000000 },
+            { type: 'Gasto', desc: 'IPS (Seguro Social)', monto: 360000 },
+            { type: 'Gasto', desc: 'TC FPJ', monto: 219000 },
+            { type: 'Gasto', desc: 'TC UENO', monto: 1310497 },
+            { type: 'Gasto', desc: 'CAMA', monto: 119000 },
+            { type: 'Gasto', desc: 'TERRENO', monto: 350000 },
+            { type: 'Gasto', desc: 'MERCADO 4 (A)', monto: 268795 },
+            { type: 'Gasto', desc: 'MERCADO 4 (B)', monto: 199356 }
+        ];
+
+        function formatNumber(num) {
+            return new Intl.NumberFormat('es-PY').format(num);
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            let totalIngresos = 0;
+            let totalGastos = 0;
+
+            data.forEach((item, index) => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-gray-50 transition";
+                
+                if (item.type === 'Ingreso') {
+                    totalIngresos += item.monto;
+                    row.classList.add('bg-blue-50/30');
+                } else {
+                    totalGastos += item.monto;
+                }
+
+                row.innerHTML = `
+                    <td class="p-4 text-sm">
+                        <span class="px-2 py-1 rounded text-[10px] font-bold uppercase ${item.type === 'Ingreso' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}">
+                            ${item.type}
+                        </span>
+                    </td>
+                    <td class="p-4 text-sm font-medium text-gray-700">${item.desc}</td>
+                    <td class="p-4 text-sm text-right font-mono font-bold ${item.type === 'Ingreso' ? 'text-blue-600' : 'text-red-600'}">
+                        ${item.type === 'Ingreso' ? '' : '-'}${formatNumber(item.monto)}
+                    </td>
+                    <td class="p-4 text-center">
+                        <button onclick="deleteRow(${index})" class="text-gray-300 hover:text-red-500 transition">
+                            <svg class="w-5 h-5 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            document.getElementById('totalIngresos').innerText = `Gs. ${formatNumber(totalIngresos)}`;
+            document.getElementById('totalGastos').innerText = `Gs. ${formatNumber(totalGastos)}`;
+            const saldo = totalIngresos - totalGastos;
+            const saldoEl = document.getElementById('saldoNeto');
+            saldoEl.innerText = `Gs. ${formatNumber(saldo)}`;
+            saldoEl.className = `text-2xl font-bold ${saldo >= 0 ? 'text-green-600' : 'text-red-600'}`;
+        }
+
+        document.getElementById('financeForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const type = document.getElementById('newType').value;
+            const desc = document.getElementById('newDesc').value;
+            const monto = parseFloat(document.getElementById('newAmount').value);
+
+            if (desc && monto) {
+                data.push({ type, desc, monto });
+                renderTable();
+                e.target.reset();
+                document.getElementById('newDesc').focus();
+            }
+        });
+
+        window.deleteRow = (index) => {
+            data.splice(index, 1);
+            renderTable();
+        };
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const wb = XLSX.utils.book_new();
+            const totalIn = data.filter(i => i.type === 'Ingreso').reduce((a, b) => a + b.monto, 0);
+            const totalOut = data.filter(i => i.type !== 'Ingreso').reduce((a, b) => a + b.monto, 0);
+
+            const wsData = [
+                ["MI PRESUPUESTO"],
+                [],
+                ["TIPO", "DESCRIPCIÓN", "MONTO (Gs.)"],
+                ...data.map(i => [i.type, i.desc, i.monto]),
+                [],
+                ["RESUMEN"],
+                ["Total Ingresos", "", totalIn],
+                ["Total Gastos", "", totalOut],
+                ["SALDO", "", totalIn - totalOut]
+            ];
+
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!cols'] = [{wch: 15}, {wch: 30}, {wch: 20}];
+            XLSX.utils.book_append_sheet(wb, ws, "Presupuesto");
+            XLSX.writeFile(wb, "Mi_Presupuesto.xlsx");
+        });
+
+        window.onload = renderTable;
+    </script>
+</body>
+</html>
